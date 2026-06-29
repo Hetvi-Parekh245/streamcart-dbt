@@ -1,0 +1,125 @@
+version: 2
+
+models:
+
+  - name: stg_orders
+    description: Cleaned and standardized order events.
+
+    columns:
+
+      - name: event_id
+        description: Unique identifier for each event received from the StreamCart platform.
+        tests:
+          - not_null
+          - unique
+
+      - name: event_type
+        description: Type of customer activity such as order placement, cancellation or checkout.
+        tests:
+          - accepted_values:
+              arguments:
+                values:
+                  - ORDER_PLACED
+                  - ORDER_CANCELLED
+                  - ADD_TO_CART
+                  - CHECKOUT
+                  - PAGE_VIEW
+
+      - name: payment_status
+        description: Final payment status returned by the payment gateway.
+        tests:
+          - accepted_values:
+              arguments:
+                values:
+                  - SUCCESS
+                  - FAILED
+                  - PENDING
+
+      - name: currency
+        description: Currency code used for the order transaction.
+        tests:
+          - accepted_values:
+              arguments:
+                values:
+                  - INR
+                  - USD
+                  - GBP
+                  - AED
+                  - EUR
+          - valid_currency
+
+      - name: qty
+        description: Quantity of the purchased product.
+        tests:
+          - not_null
+
+      - name: customer_id
+        description: Unique identifier of the customer placing the order.
+        tests:
+          - not_null
+
+      - name: product_id
+        description: Unique identifier of the purchased product.
+        tests:
+          - relationships:
+              arguments:
+                to: ref('stg_products')
+                field: product_id
+
+      - name: net_amount
+        description: Final payable amount after discounts have been applied.
+        tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: 0
+                max_value: 1000000
+
+      - name: email
+        description: Customer email address (masked in non-production environments).
+        tests:
+          - dbt_expectations.expect_column_values_to_match_regex:
+              arguments:
+                regex: '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'
+
+
+  - name: stg_products
+    description: Cleaned product master data.
+
+    tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "list_price >= cost_price"
+
+    columns:
+
+      - name: product_id
+        description: Unique identifier for each product.
+        tests:
+          - not_null
+          - unique
+
+      - name: margin_pct
+        description: Percentage profit margin calculated for each product.
+        tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: 0
+                max_value: 100
+
+      - name: product_name
+        description: Name of the product available for sale.
+
+      - name: category
+        description: Primary category assigned to the product.
+
+      - name: brand
+        description: Brand or manufacturer of the product.
+
+      - name: list_price
+        description: Selling price of the product before discounts.
+
+      - name: cost_price
+        description: Procurement cost of the product.
+
+      - name: is_available
+        description: Indicates whether the product is currently available for purchase.
